@@ -97,7 +97,6 @@ if (session_status() === PHP_SESSION_NONE) {
         <a href="shop.php">Shop</a>
         <a href="products.php">Products</a>
         <a href="categories.php">Categories</a>
-        <a href="about.php">About</a>
         <a href="contact.php">Contact</a>
 
         <?php if (isset($_SESSION['user_id'])): ?>

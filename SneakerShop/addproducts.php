@@ -1,7 +1,7 @@
 <?php
 session_start();
 
-require_once __DIR__ . '/config.php';
+require_once 'config.php';
 
 $message = "";
 $messageType = "success";
@@ -15,35 +15,34 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $category_id = $_POST['category_id'] ?? '';
     $description = trim($_POST['description'] ?? '');
 
-    if (
-        $name === '' ||
-        $brand === '' ||
-        !is_numeric($price) ||
-        $price < 0 ||
-        !filter_var($category_id, FILTER_VALIDATE_INT)
-    ) {
-        $message = "Please enter valid product information.";
-        $messageType = "error";
+    $absoluteImagePath = null;
+    $imagePath = null;
 
-    } elseif (
-        $sale_price !== '' &&
-        (!is_numeric($sale_price) || $sale_price < 0)
-    ) {
-        $message = "Invalid sale price.";
-        $messageType = "error";
-
-    } elseif (
-        !isset($_FILES['image']) ||
-        $_FILES['image']['error'] !== UPLOAD_ERR_OK
-    ) {
-        $message = "Please select a product image.";
-        $messageType = "error";
-
-    } elseif ($_FILES['image']['size'] > 5 * 1024 * 1024) {
-        $message = "Image must be smaller than 5MB.";
-        $messageType = "error";
-
-    } else {
+    try {
+        if (
+            $name === '' ||
+            $brand === '' ||
+            !is_numeric($price) ||
+            $price < 0 ||
+            !filter_var($category_id, FILTER_VALIDATE_INT)
+        ) {
+            throw new Exception("Please enter valid product information.");
+        }
+        if (
+            $sale_price !== '' &&
+            (!is_numeric($sale_price) || $sale_price < 0)
+        ) {
+            throw new Exception("Invalid sale price.");
+        }
+        if (
+            !isset($_FILES['image']) ||
+            $_FILES['image']['error'] !== UPLOAD_ERR_OK
+        ) {
+            throw new Exception("Please select a product image.");
+        }
+        if ($_FILES['image']['size'] > 5 * 1024 * 1024) {
+            throw new Exception("Image must be smaller than 5MB.");
+        }
         $imageInfo = getimagesize($_FILES['image']['tmp_name']);
 
         $allowedTypes = [
@@ -56,109 +55,91 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             !$imageInfo ||
             !isset($allowedTypes[$imageInfo[2]])
         ) {
-            $message = "Only JPG, PNG and WEBP images are allowed.";
-            $messageType = "error";
+            throw new Exception("Only JPG, PNG and WEBP images are allowed.");
+        }
+        $categoryCheck = $conn->prepare(
+            "SELECT id FROM categories WHERE id = ?"
+        );
 
-        } else {
+        $categoryCheck->execute([$category_id]);
 
-            $extension = $allowedTypes[$imageInfo[2]];
+        if (!$categoryCheck->fetch()) {
+            throw new Exception("Please select a valid category.");
+        }
+        $uploadDir = __DIR__ . '/uploads/products/';
 
-            $uploadDir = __DIR__ . '/uploads/products/';
-
-            if (!is_dir($uploadDir)) {
-                mkdir($uploadDir, 0777, true);
-            }
-
-            $imageName = bin2hex(random_bytes(16)) . '.' . $extension;
-
-            $imagePath = $uploadDir . $imageName;
-
-            $databasePath = 'uploads/products/' . $imageName;
-
-            try {
-                $categoryCheck = $conn->prepare(
-                    "SELECT id FROM categories WHERE id = ?"
-                );
-
-                $categoryCheck->execute([$category_id]);
-
-                if (!$categoryCheck->fetch()) {
-
-                    $message = "Please select a valid category.";
-                    $messageType = "error";
-
-                } elseif (
-                    move_uploaded_file(
-                        $_FILES['image']['tmp_name'],
-                        $imagePath
-                    )
-                ) {
-                    if (!file_exists($imagePath)) {
-
-                        $message = "Image file was not saved.";
-                        $messageType = "error";
-
-                    } else {
-                        $sql = "INSERT INTO products
-                        (
-                            name,
-                            brand,
-                            price,
-                            sale_price,
-                            category_id,
-                            description,
-                            image,
-                            status,
-                            featured,
-                            created_at
-                        )
-                        VALUES
-                        (
-                            :name,
-                            :brand,
-                            :price,
-                            :sale_price,
-                            :category_id,
-                            :description,
-                            :image,
-                            'active',
-                            0,
-                            NOW()
-                        )";
-
-                        $stmt = $conn->prepare($sql);
-
-                        $stmt->execute([
-                            ':name' => $name,
-                            ':brand' => $brand,
-                            ':price' => $price,
-                            ':sale_price' => $sale_price !== ''
-                                ? $sale_price
-                                : null,
-                            ':category_id' => $category_id,
-                            ':description' => $description,
-                            ':image' => $databasePath
-                        ]);
-
-                        $message = "Product added successfully!";
-                        $messageType = "success";
-                    }
-
-                } else {
-
-                    $message = "Image upload failed. Check uploads folder.";
-                    $messageType = "error";
-                }
-
-            } catch (PDOException $e) {
-                if (isset($imagePath) && file_exists($imagePath)) {
-                    unlink($imagePath);
-                }
-
-                $message = "Database error: " . $e->getMessage();
-                $messageType = "error";
+        if (!is_dir($uploadDir)) {
+            if (!mkdir($uploadDir, 0777, true) && !is_dir($uploadDir)) {
+                throw new Exception("Could not create uploads folder.");
             }
         }
+        $extension = $allowedTypes[$imageInfo[2]];
+
+        $fileName = bin2hex(random_bytes(16)) . '.' . $extension;
+
+        $absoluteImagePath = $uploadDir . $fileName;
+
+        if (!move_uploaded_file(
+            $_FILES['image']['tmp_name'],
+            $absoluteImagePath
+        )) {
+            throw new Exception("Image upload failed. Check folder permissions.");
+        }
+
+        $imagePath = 'uploads/products/' . $fileName;
+
+        $sql = "INSERT INTO products
+        (
+            name,
+            brand,
+            price,
+            sale_price,
+            category_id,
+            description,
+            image,
+            status,
+            featured,
+            created_at
+        )
+        VALUES
+        (
+            :name,
+            :brand,
+            :price,
+            :sale_price,
+            :category_id,
+            :description,
+            :image,
+            'active',
+            0,
+            NOW()
+        )";
+
+        $stmt = $conn->prepare($sql);
+
+        $stmt->execute([
+            ':name' => $name,
+            ':brand' => $brand,
+            ':price' => $price,
+            ':sale_price' => $sale_price !== '' ? $sale_price : null,
+            ':category_id' => $category_id,
+            ':description' => $description,
+            ':image' => $imagePath
+        ]);
+
+        $message = "Product added successfully!";
+        $messageType = "success";
+
+    } catch (Exception $e) {
+        if (
+            $absoluteImagePath !== null &&
+            file_exists($absoluteImagePath)
+        ) {
+            unlink($absoluteImagePath);
+        }
+
+        $message = $e->getMessage();
+        $messageType = "error";
     }
 }
 $categoryQuery = $conn->query(
@@ -166,9 +147,10 @@ $categoryQuery = $conn->query(
 );
 
 $categories = $categoryQuery->fetchAll(PDO::FETCH_ASSOC);
+
 ?>
 
-<?php include __DIR__ . '/header.php'; ?>
+<?php include_once __DIR__ . '/header.php'; ?>
 
 <style>
 
@@ -272,45 +254,62 @@ $categories = $categoryQuery->fetchAll(PDO::FETCH_ASSOC);
     <form method="POST" enctype="multipart/form-data">
 
         <div class="form-group">
+
             <label>Product Name</label>
 
-            <input type="text"
-                   name="name"
-                   placeholder="Nike Air Max 90"
-                   required>
+            <input
+                type="text"
+                name="name"
+                placeholder="Nike Air Max 90"
+                required
+            >
+
         </div>
 
         <div class="form-group">
+
             <label>Brand</label>
 
-            <input type="text"
-                   name="brand"
-                   placeholder="Nike, Adidas, Jordan..."
-                   required>
+            <input
+                type="text"
+                name="brand"
+                placeholder="Nike, Adidas, Jordan..."
+                required
+            >
+
         </div>
 
         <div class="form-group">
+
             <label>Price (€)</label>
 
-            <input type="number"
-                   name="price"
-                   step="0.01"
-                   min="0"
-                   placeholder="120.00"
-                   required>
+            <input
+                type="number"
+                name="price"
+                step="0.01"
+                min="0"
+                placeholder="120.00"
+                required
+            >
+
         </div>
 
         <div class="form-group">
+
             <label>Sale Price (Optional)</label>
 
-            <input type="number"
-                   name="sale_price"
-                   step="0.01"
-                   min="0"
-                   placeholder="99.99">
+            <input
+                type="number"
+                name="sale_price"
+                step="0.01"
+                min="0"
+                placeholder="99.99"
+            >
+
         </div>
 
         <div class="form-group">
+
             <label>Category</label>
 
             <select name="category_id" required>
@@ -320,33 +319,46 @@ $categories = $categoryQuery->fetchAll(PDO::FETCH_ASSOC);
                 <?php foreach ($categories as $category): ?>
 
                     <option value="<?php echo $category['id']; ?>">
+
                         <?php echo htmlspecialchars($category['name']); ?>
+
                     </option>
 
                 <?php endforeach; ?>
 
             </select>
+
         </div>
 
         <div class="form-group">
+
             <label>Description</label>
 
-            <textarea name="description"
-                      placeholder="Enter sneaker description..."
-                      required></textarea>
+            <textarea
+                name="description"
+                placeholder="Enter sneaker description..."
+                required
+            ></textarea>
+
         </div>
 
         <div class="form-group">
+
             <label>Product Image</label>
 
-            <input type="file"
-                   name="image"
-                   accept=".jpg,.jpeg,.png,.webp"
-                   required>
+            <input
+                type="file"
+                name="image"
+                accept=".jpg,.jpeg,.png,.webp"
+                required
+            >
 
-            <img id="preview"
-                 class="image-preview"
-                 alt="Image preview">
+            <img
+                id="preview"
+                class="image-preview"
+                alt="Image preview"
+            >
+
         </div>
 
         <button type="submit" class="submit-btn">
@@ -372,8 +384,10 @@ imageInput.addEventListener('change', function () {
     } else {
 
         preview.style.display = 'none';
+
     }
 
 });
+
 </script>
-<?php include 'footer.php'; ?>
+<?php include_once __DIR__ . '/footer.php'; ?>

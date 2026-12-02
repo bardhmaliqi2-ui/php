@@ -1,198 +1,118 @@
 <?php
-include_once '/config.php';
+require_once 'config.php';
+require_once 'functions.php';
 
-$message = "";
-
-$id = isset($_GET['id']) ? intval($_GET['id']) : 0;
-
-if ($id <= 0) {
+if (!isset($_GET['id']) || !is_numeric($_GET['id'])) {
     die("Invalid product ID.");
 }
 
-$sql = "SELECT * FROM products WHERE id = ?";
-$stmt = mysqli_prepare($conn, $sql);
-mysqli_stmt_bind_param($stmt, "i", $id);
-mysqli_stmt_execute($stmt);
+$id = (int) $_GET['id'];
 
-$result = mysqli_stmt_get_result($stmt);
-$product = mysqli_fetch_assoc($result);
+$stmt = $conn->prepare("SELECT * FROM products WHERE id = ?");
+$stmt->execute([$id]);
 
-mysqli_stmt_close($stmt);
+$product = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$product) {
     die("Product not found.");
 }
 
-if (isset($_POST['update_product'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $name = trim($_POST['name']);
-    $price = floatval($_POST['price']);
-    $category_id = intval($_POST['category_id']);
+    $price = $_POST['price'];
     $description = trim($_POST['description']);
+    $category_id = $_POST['category_id'];
 
-    if ($name !== "" && $price > 0 && $category_id > 0) {
+    $stmt = $conn->prepare("
+        UPDATE products
+        SET name = ?, price = ?, description = ?, category_id = ?
+        WHERE id = ?
+    ");
 
-        $sql = "UPDATE products
-                SET name = ?, price = ?, category_id = ?, description = ?
-                WHERE id = ?";
+    $stmt->execute([
+        $name,
+        $price,
+        $description,
+        $category_id,
+        $id
+    ]);
 
-        $stmt = mysqli_prepare($conn, $sql);
-
-        mysqli_stmt_bind_param(
-            $stmt,
-            "sdisi",
-            $name,
-            $price,
-            $category_id,
-            $description,
-            $id
-        );
-
-        if (mysqli_stmt_execute($stmt)) {
-            header("Location: products.php?message=updated");
-            exit;
-        } else {
-            $message = "Error updating product.";
-        }
-
-        mysqli_stmt_close($stmt);
-
-    } else {
-        $message = "Please fill in all required fields correctly.";
-    }
+    header("Location: products.php");
+    exit;
 }
-
-$categories = mysqli_query(
-    $conn,
-    "SELECT * FROM categories ORDER BY category_name ASC"
-);
+$stmt = $conn->query("SELECT * FROM categories");
+$categories = $stmt->fetchAll(PDO::FETCH_ASSOC);
 ?>
 
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Edit Product - SneakerShop</title>
-
+    <title>Edit Product</title>
     <style>
         body {
-            font-family: Arial, sans-serif;
+            font-family: Arial;
             background: #f4f4f4;
-            margin: 0;
-        }
-
-        .container {
-            width: 450px;
-            max-width: 85%;
-            margin: 50px auto;
-            background: white;
             padding: 30px;
+        }
+
+        form {
+            background: white;
+            padding: 25px;
+            max-width: 500px;
+            margin: auto;
             border-radius: 10px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
         }
 
-        h2 {
-            text-align: center;
-            color: #346beb;
-        }
-
-        input, select, textarea {
+        input, textarea, select {
             width: 100%;
-            padding: 12px;
-            margin: 10px 0 18px;
+            padding: 10px;
+            margin: 10px 0;
             box-sizing: border-box;
-            border: 1px solid #ccc;
-            border-radius: 5px;
-        }
-
-        textarea {
-            height: 100px;
         }
 
         button {
-            width: 100%;
-            padding: 13px;
-            background: #346beb;
+            background: #ff4d4d;
             color: white;
             border: none;
-            border-radius: 5px;
+            padding: 12px;
             cursor: pointer;
-        }
-
-        button:hover {
-            background: #2454c5;
-        }
-
-        .message {
-            color: red;
-            text-align: center;
+            width: 100%;
         }
     </style>
 </head>
-
 <body>
 
-<?php include __DIR__ . '/header.php'; ?>
+<form method="POST">
 
-<div class="container">
+    <h2>Edit Product</h2>
 
-    <h2>Edit Sneaker</h2>
+    <label>Product Name</label>
+    <input type="text" name="name"
+           value="<?php echo htmlspecialchars($product['name']); ?>"
+           required>
 
-    <p class="message">
-        <?php echo htmlspecialchars($message); ?>
-    </p>
+    <label>Price</label>
+    <input type="number" step="0.01" name="price"
+           value="<?php echo htmlspecialchars($product['price']); ?>"
+           required>
 
-    <form method="POST">
+    <label>Description</label>
+    <textarea name="description"><?php echo htmlspecialchars($product['description'] ?? ''); ?></textarea>
 
-        <label>Product Name</label>
+    <label>Category</label>
+    <select name="category_id" required>
+        <?php foreach ($categories as $category): ?>
+            <option value="<?php echo $category['id']; ?>"
+                <?php echo ($category['id'] == $product['category_id']) ? 'selected' : ''; ?>>
+                <?php echo htmlspecialchars($category['name']); ?>
+            </option>
+        <?php endforeach; ?>
+    </select>
 
-        <input type="text" name="name"
-               value="<?php echo htmlspecialchars($product['name']); ?>"
-               required>
+    <button type="submit">Update Product</button>
 
-        <label>Price (€)</label>
-
-        <input type="number" name="price"
-               value="<?php echo htmlspecialchars($product['price']); ?>"
-               min="0.01" step="0.01" required>
-
-        <label>Category</label>
-
-        <select name="category_id" required>
-
-            <option value="">Select Category</option>
-
-            <?php while ($category = mysqli_fetch_assoc($categories)) { ?>
-
-                <option value="<?php echo $category['id']; ?>"
-                    <?php echo ($category['id'] == $product['category_id']) ? 'selected' : ''; ?>>
-
-                    <?php echo htmlspecialchars($category['category_name']); ?>
-
-                </option>
-
-            <?php } ?>
-
-        </select>
-
-        <label>Description</label>
-
-        <textarea name="description"><?php
-            echo htmlspecialchars($product['description']);
-        ?></textarea>
-
-        <button type="submit" name="update_product">
-            Update Product
-        </button>
-
-    </form>
-
-</div>
-
-<?php '/footer.php'; ?>
-
+</form>
 </body>
 </html>
