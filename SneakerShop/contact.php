@@ -1,5 +1,5 @@
 <?php
-include_once '/config.php';
+include_once 'config.php';
 
 $message = "";
 
@@ -161,7 +161,7 @@ if (isset($_POST['send_message'])) {
 
 </div>
 
-<?php include '/footer.php'; ?>
+<?php include 'footer.php'; ?>
 
 </body>
 </html>

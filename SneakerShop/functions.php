@@ -31,10 +31,9 @@ function addCategory($category_name) {
 function getCategories() {
     global $conn;
 
-    $sql = "SELECT * FROM categories ORDER BY id DESC";
-    $result = mysqli_query($conn, $sql);
+    $stmt = $conn->query("SELECT * FROM categories ORDER BY name ASC");
 
-    return $result;
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 function deleteCategory($id) {
     global $conn;

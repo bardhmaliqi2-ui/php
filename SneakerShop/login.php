@@ -1,14 +1,6 @@
 <?php
-include_once "config.php";
-
-if (isLoggedIn()) { 
-    if (isAdmin()) {
-        header("Location: admin/dashboard.php");
-    } else {
-        header("Location: index.php");
-    }
-    exit;
-}
+require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/functions.php';
 
 $error = "";
 $email = "";
@@ -19,11 +11,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password = $_POST['password'] ?? '';
 
     if (empty($email) || empty($password)) {
-
         $error = "Please fill in all fields.";
 
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-
         $error = "Please enter a valid email address.";
 
     } else {
@@ -36,8 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ");
 
         $stmt->execute([$email]);
-
-        $user = $stmt->fetch();
+        $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if ($user && password_verify($password, $user['password'])) {
 
@@ -49,25 +38,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['role'] = $user['role'];
 
             if ($user['role'] === 'admin') {
-
                 header("Location: admin/dashboard.php");
                 exit;
-
             } else {
-
                 header("Location: index.php");
                 exit;
-
             }
 
         } else {
-
             $error = "Incorrect email or password.";
-
         }
     }
 }
-
 ?>
 
 <!DOCTYPE html>
@@ -255,7 +237,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 <body>
 
-<?php include "includes/navbar.php"; ?>
+<?php include "navbar.php"; ?>
 
 <section class="login-container">
 

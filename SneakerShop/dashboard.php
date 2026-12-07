@@ -1,25 +1,37 @@
 <?php
-include_once '/config.php';
+require_once 'config.php';
+require_once 'functions.php';
 
-$product_query = mysqli_query($conn, "SELECT COUNT(*) AS total FROM products");
-$total_products = mysqli_fetch_assoc($product_query)['total'];
+$stmt = $conn->query("SELECT COUNT(*) FROM products");
+$totalProducts = $stmt->fetchColumn();
 
-$category_query = mysqli_query($conn, "SELECT COUNT(*) AS total FROM categories");
-$total_categories = mysqli_fetch_assoc($category_query)['total'];
+$stmt = $conn->query("SELECT COUNT(*) FROM categories");
+$totalCategories = $stmt->fetchColumn();
 
-$order_query = mysqli_query($conn, "SELECT COUNT(*) AS total FROM orders");
-$total_orders = mysqli_fetch_assoc($order_query)['total'];
+$stmt = $conn->query("SELECT COUNT(*) FROM users");
+$totalUsers = $stmt->fetchColumn();
 
-$message_query = mysqli_query($conn, "SELECT COUNT(*) AS total FROM messages");
-$total_messages = mysqli_fetch_assoc($message_query)['total'];
+$stmt = $conn->query("SELECT COUNT(*) FROM orders");
+$totalOrders = $stmt->fetchColumn();
 
-$sales_query = mysqli_query($conn, "SELECT SUM(total) AS sales FROM orders");
-$total_sales = mysqli_fetch_assoc($sales_query)['sales'] ?? 0;
+$stmt = $conn->query("
+    SELECT COALESCE(SUM(total_price), 0)
+    FROM orders
+    WHERE payment_status = 'paid'
+");
+$total_sales = $stmt->fetchColumn();
 
-$recent_orders = mysqli_query(
-    $conn,
-    "SELECT * FROM orders ORDER BY id DESC LIMIT 5"
-);
+$stmt = $conn->query("
+    SELECT 
+        orders.*,
+        users.email AS customer_email
+    FROM orders
+    LEFT JOIN users ON orders.user_id = users.id
+    ORDER BY orders.created_at DESC
+    LIMIT 5
+");
+
+$recent_orders = $stmt->fetchAll(PDO::FETCH_ASSOC);
 ?>
 
 <!DOCTYPE html>
@@ -125,7 +137,7 @@ $recent_orders = mysqli_query(
 
 <body>
 
-<?php include __DIR__ . '/header.php'; ?>
+<?php include 'header.php'; ?>
 
 <div class="dashboard">
 
@@ -139,28 +151,28 @@ $recent_orders = mysqli_query(
 
         <div class="stat-card">
             <h3>Total Products</h3>
-            <h2><?php echo $total_products; ?></h2>
+            <h2><?= (int)$totalProducts ?></h2>
         </div>
 
         <div class="stat-card">
             <h3>Total Categories</h3>
-            <h2><?php echo $total_categories; ?></h2>
+            <h2><?= (int)$totalCategories ?></h2>
         </div>
 
         <div class="stat-card">
-            <h3>Total Orders</h3>
-            <h2><?php echo $total_orders; ?></h2>
+            <h3>Total Users</h3>
+            <h2><?= (int)$totalUsers ?></h2>
         </div>
 
         <div class="stat-card">
-            <h3>Customer Messages</h3>
-            <h2><?php echo $total_messages; ?></h2>
+            <h3>Customer Orders</h3>
+            <h2><?= (int)$totalOrders ?></h2>
         </div>
 
         <div class="stat-card">
             <h3>Total Sales</h3>
             <h2 class="sales">
-                €<?php echo number_format((float)$total_sales, 2); ?>
+                €<?= number_format((float)$total_sales, 2) ?>
             </h2>
         </div>
 
@@ -169,15 +181,10 @@ $recent_orders = mysqli_query(
     <div class="links">
 
         <a href="addproducts.php">+ Add Product</a>
-
         <a href="addcategory.php">+ Add Category</a>
-
         <a href="products.php">View Products</a>
-
         <a href="categories.php">View Categories</a>
-
         <a href="shop.php">Visit Shop</a>
-
         <a href="contact.php">Contact Page</a>
 
     </div>
@@ -196,39 +203,43 @@ $recent_orders = mysqli_query(
                 <th>Date</th>
             </tr>
 
-            <?php if (mysqli_num_rows($recent_orders) > 0) { ?>
+            <?php if (!empty($recent_orders)): ?>
 
-                <?php while ($order = mysqli_fetch_assoc($recent_orders)) { ?>
+                <?php foreach ($recent_orders as $order): ?>
 
                     <tr>
-                        <td>#<?php echo $order['id']; ?></td>
 
                         <td>
-                            <?php echo htmlspecialchars($order['customer_name']); ?>
+                            #<?= (int)$order['id'] ?>
                         </td>
 
                         <td>
-                            <?php echo htmlspecialchars($order['email']); ?>
+                            <?= htmlspecialchars($order['shipping_name'] ?? 'Unknown') ?>
                         </td>
 
                         <td>
-                            €<?php echo number_format((float)$order['total'], 2); ?>
+                            <?= htmlspecialchars($order['customer_email'] ?? 'N/A') ?>
                         </td>
 
                         <td>
-                            <?php echo htmlspecialchars($order['created_at']); ?>
+                            €<?= number_format((float)$order['total_price'], 2) ?>
                         </td>
+
+                        <td>
+                            <?= htmlspecialchars($order['created_at']) ?>
+                        </td>
+
                     </tr>
 
-                <?php } ?>
+                <?php endforeach; ?>
 
-            <?php } else { ?>
+            <?php else: ?>
 
                 <tr>
                     <td colspan="5">No orders yet.</td>
                 </tr>
 
-            <?php } ?>
+            <?php endif; ?>
 
         </table>
 
@@ -236,7 +247,6 @@ $recent_orders = mysqli_query(
 
 </div>
 
-<?php include '/footer.php'; ?>
-
+<?php include 'footer.php'; ?>
 </body>
 </html>

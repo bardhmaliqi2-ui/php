@@ -1,48 +1,45 @@
 <?php
-
-require_once "config.php";
-require_once "functions.php";
-
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
-$base = "/php1/SneakerShop";
+require_once 'config.php';
+require_once 'functions.php';
 
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
-$product_id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
+$productId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 
-if (!$product_id || $product_id < 1) {
-    die("Invalid product.");
+if (!$productId) {
+    die("Invalid product ID.");
 }
+
 $stmt = $conn->prepare("
     SELECT *
     FROM products
     WHERE id = ?
-    AND status = 'active'
+    LIMIT 1
 ");
 
-$stmt->execute([$product_id]);
+$stmt->execute([$productId]);
 
 $product = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$product) {
     die("Product not found.");
 }
-$stmt = $conn->prepare("
+$sizeStmt = $conn->prepare("
     SELECT size, quantity
     FROM product_sizes
     WHERE product_id = ?
     ORDER BY size ASC
 ");
 
-$stmt->execute([$product_id]);
+$sizeStmt->execute([$product['id']]);
 
-$sizes = $stmt->fetchAll(PDO::FETCH_ASSOC);
+$sizes = $sizeStmt->fetchAll(PDO::FETCH_ASSOC);
 
+$availableSizes = array_filter($sizes, function ($s) {
+    return (int)$s['quantity'] > 0;
+});
 $error = "";
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
@@ -86,7 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 AND size = ?
             ");
 
-            $stmt->execute([$product_id, $size]);
+            $stmt->execute([$product['id'], $size]);
 
             $stock = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -137,7 +134,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $stmt->execute([
                     $cart_id,
-                    $product_id,
+                    $product['id'],
                     $size
                 ]);
 
@@ -184,7 +181,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     $stmt->execute([
                         $cart_id,
-                        $product_id,
+                        $product['id'],
                         $size,
                         $quantity
                     ]);
@@ -454,68 +451,86 @@ body {
                 value="<?= e($_SESSION['csrf_token']) ?>"
             >
 
-            <label for="size">
-                Select Size
-            </label>
+<label for="size">Select Size</label>
 
-            <select name="size" id="size" required>
+<select name="size" id="size" required
+    <?= empty($availableSizes) ? 'disabled' : '' ?>>
 
-                <option value="">
-                    Choose a size
-                </option>
+    <option value="">Choose a size</option>
 
-                <?php foreach ($sizes as $s): ?>
+    <?php foreach ($availableSizes as $s): ?>
+        <option value="<?= (int)$s['size'] ?>">
+            EU <?= (int)$s['size'] ?>
+            (<?= (int)$s['quantity'] ?> available)
+        </option>
 
-                    <?php if ((int)$s['quantity'] > 0): ?>
+</select>
 
-                        <option value="<?= (int)$s['size'] ?>">
-                            EU <?= (int)$s['size'] ?>
-                            (<?= (int)$s['quantity'] ?> available)
-                        </option>
+<input
+    type="number"
+    name="quantity"
+    id="quantity"
+    value="1"
+    min="1"
+    max="100"
+    required
+    <?= empty($availableSizes) ? 'disabled' : '' ?>
+>
 
-                    <?php endif; ?>
+<?php
+$availableSizes = array_filter($sizes, function ($s) {
+    return (int)$s['quantity'] > 0;
+});
+?>
 
-                <?php endforeach; ?>
+<form method="POST" class="product-form">
 
-            </select>
+    <input
+        type="hidden"
+        name="csrf_token"
+        value="<?= e($_SESSION['csrf_token']) ?>"
+    >
 
-            <label for="quantity">
-                Quantity
-            </label>
+    <label for="size">Select Size</label>
 
-            <input
-                type="number"
-                name="quantity"
-                id="quantity"
-                value="1"
-                min="1"
-                max="100"
-                required
-            >
+    <select name="size" id="size" required <?= empty($availableSizes) ? 'disabled' : '' ?>>
+        <option value="">Choose a size</option>
 
-            <?php if (count($sizes) > 0): ?>
+        <?php foreach ($availableSizes as $s): ?>
+            <option value="<?= (int)$s['size'] ?>">
+                EU <?= (int)$s['size'] ?> (<?= (int)$s['quantity'] ?> available)
+            </option>
+        <?php endforeach; ?>
 
-                <button type="submit" class="add-cart-btn">
-                    ADD TO CART
-                </button>
+    </select>
 
-            <?php else: ?>
+    <label for="quantity">Quantity</label>
 
-                <button type="button" class="add-cart-btn" disabled>
-                    OUT OF STOCK
-                </button>
+    <input
+        type="number"
+        name="quantity"
+        id="quantity"
+        value="1"
+        min="1"
+        max="100"
+        required
+        <?= empty($availableSizes) ? 'disabled' : '' ?>
+    >
 
-            <?php endif; ?>
+    <?php if (!empty($availableSizes)): ?>
+        <button type="submit" class="add-cart-btn">
+            ADD TO CART
+        </button>
+    <?php else: ?>
+        <button type="button" class="add-cart-btn" disabled>
+            OUT OF STOCK
+        </button>
 
-        </form>
+        <p style="color:#e63946; text-align:center;">
+            Sorry, this product is currently unavailable.
+        </p>
+    <?php endif; ?>
 
-        <a href="shop.php" class="back-link">
-            ← Back to Shop
-        </a>
-
-    </div>
-
-</div>
-<?php include "footer.php"; ?>
+</form>
 </body>
 </html>

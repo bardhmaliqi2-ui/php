@@ -490,7 +490,7 @@ body {
 
 <body>
 
-<?php include "includes/navbar.php"; ?>
+<?php include "navbar.php"; ?>
 
 <section class="page-title">
 

@@ -1,5 +1,5 @@
 <?php
-include_once '/functions.php';
+include_once 'functions.php';
 
 $message = "";
 
@@ -93,7 +93,7 @@ $categories = getCategories();
 
 <body>
 
-<?php include '/header.php'; ?>
+<?php include 'header.php'; ?>
 
 <div class="container">
 
@@ -115,9 +115,9 @@ $categories = getCategories();
             <th>Action</th>
         </tr>
 
-        <?php if (mysqli_num_rows($categories) > 0) { ?>
+        <?php if (count($categories) > 0) { ?>
 
-            <?php while ($category = mysqli_fetch_assoc($categories)) { ?>
+            <?php while ($category = array_shift($categories)) { ?>
 
                 <tr>
                     <td>
@@ -125,9 +125,8 @@ $categories = getCategories();
                     </td>
 
                     <td>
-                        <?php echo htmlspecialchars($category['category_name']); ?>
+                        <?= htmlspecialchars($category['name'] ?? '') ?>
                     </td>
-
                     <td>
                         <a class="delete-btn"
                            href="categories.php?delete=<?php echo $category['id']; ?>"
@@ -151,7 +150,6 @@ $categories = getCategories();
 
 </div>
 
-<?php include '/footer.php'; ?>
-
+<?php include 'footer.php'; ?>
 </body>
 </html>

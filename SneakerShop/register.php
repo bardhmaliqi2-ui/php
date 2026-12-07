@@ -1,7 +1,7 @@
 <?php
 
 include_once "config.php";
-include_once "includes/functions.php";
+include_once "functions.php";
 
 if (isLoggedIn()) {
     header("Location: index.php");
@@ -312,7 +312,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 <body>
 
-<?php include "includes/navbar.php"; ?>
+<?php include "navbar.php"; ?>
 
 <section class="register-container">
 
