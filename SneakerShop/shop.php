@@ -1,34 +1,45 @@
+
 <?php
-include_once "config.php";
-include_once "functions.php";
+require_once 'config.php';
+require_once 'functions.php';
 
 $search = $_GET['search'] ?? '';
-
-$category = $_GET['category'] ?? '';
-
+$categoryId = $_GET['category'] ?? '';
 $maxPrice = $_GET['max_price'] ?? '';
 
-$categoryQuery = $conn->query("SELECT * FROM categories ORDER BY name ASC");
-$categories = $categoryQuery->fetchAll();
+$categoryStmt = $conn->query("
+    SELECT * FROM categories
+    ORDER BY name ASC
+");
 
-$sql = "SELECT products.*, categories.name AS category_name
-        FROM products
-        LEFT JOIN categories
+$categories = $categoryStmt->fetchAll(PDO::FETCH_ASSOC);
+
+$sql = "
+    SELECT products.*, categories.name AS category_name
+    FROM products
+    LEFT JOIN categories
         ON products.category_id = categories.id
-        WHERE products.status = 'active'";
+    WHERE products.status = 'active'
+";
 
 $params = [];
-if (!empty($search)) {
-    $sql .= " AND (products.name LIKE :search OR products.brand LIKE :search)";
-    $params['search'] = "%$search%";
+
+if ($search !== '') {
+    $sql .= " AND (
+        products.name LIKE :search_name
+        OR categories.name LIKE :search_category
+    )";
+
+    $params['search_name'] = "%$search%";
+    $params['search_category'] = "%$search%";
 }
-if (!empty($category)) {
-    $sql .= " AND products.category_id = :category";
-    $params['category'] = $category;
+if ($categoryId !== '' && ctype_digit((string)$categoryId)) {
+    $sql .= " AND products.category_id = :category_id";
+    $params['category_id'] = (int)$categoryId;
 }
-if (!empty($maxPrice) && is_numeric($maxPrice)) {
+if ($maxPrice !== '' && is_numeric($maxPrice)) {
     $sql .= " AND COALESCE(products.sale_price, products.price) <= :max_price";
-    $params['max_price'] = $maxPrice;
+    $params['max_price'] = (float)$maxPrice;
 }
 
 $sql .= " ORDER BY products.created_at DESC";
@@ -36,8 +47,7 @@ $sql .= " ORDER BY products.created_at DESC";
 $stmt = $conn->prepare($sql);
 $stmt->execute($params);
 
-$products = $stmt->fetchAll();
-
+$products = $stmt->fetchAll(PDO::FETCH_ASSOC);
 ?>
 
 <!DOCTYPE html>
@@ -201,28 +211,37 @@ $products = $stmt->fetchAll();
             cursor: pointer;
         }
 
+        .search-form button:hover {
+            background: #e63946;
+        }
+
         .products {
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 22px;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 25px;
+            align-items: stretch;
         }
 
         .product-card {
+            width: 100%;
+            height: 450px;
             background: white;
             border-radius: 12px;
             overflow: hidden;
-            transition: 0.3s;
-        }
-
-        .product-card:hover {
-            transform: translateY(-6px);
-            box-shadow: 0 8px 20px rgba(0,0,0,0.10);
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.06);
         }
 
         .product-image {
-            height: 220px;
-            background: #eee;
-            position: relative;
+            width: 100%;
+            height: 230px;
+            min-height: 230px;
+            background: #f1f1f1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
         }
 
         .product-image img {
@@ -233,48 +252,50 @@ $products = $stmt->fetchAll();
         }
 
         .product-info {
-            padding: 18px;
+            padding: 15px;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
         }
 
         .brand {
-            color: #888;
+            color: #e63946;
             font-size: 13px;
-            text-transform: uppercase;
             font-weight: bold;
+            text-transform: uppercase;
+            margin-bottom: 7px;
         }
 
         .product-info h3 {
-            margin: 9px 0;
-            font-size: 18px;
+            font-size: 17px;
+            height: 42px;
+            overflow: hidden;
         }
 
         .category {
             color: #777;
-            font-size: 13px;
+            font-size: 14px;
+            margin-top: 5px;
         }
 
         .price {
-            margin: 15px 0;
-            font-size: 19px;
+            font-size: 20px;
             font-weight: bold;
-        }
-
-        .old-price {
-            color: #999;
-            text-decoration: line-through;
-            font-size: 14px;
-            margin-left: 7px;
-            font-weight: normal;
+            margin-top: auto;
+            padding-top: 10px;
         }
 
         .view-btn {
             display: block;
+            width: 100%;
             text-align: center;
-            text-decoration: none;
             background: #111;
             color: white;
+            text-decoration: none;
             padding: 12px;
             border-radius: 7px;
+            margin-top: 12px;
             font-weight: bold;
         }
 
@@ -297,9 +318,17 @@ $products = $stmt->fetchAll();
             padding: 30px;
         }
 
+        footer h3 {
+            margin-bottom: 10px;
+        }
+
+        footer p {
+            margin-top: 8px;
+        }
+
         @media(max-width: 1000px) {
             .products {
-                grid-template-columns: repeat(2, 1fr);
+                grid-template-columns: repeat(2, minmax(0, 1fr));
             }
         }
 
@@ -310,10 +339,6 @@ $products = $stmt->fetchAll();
 
             .sidebar {
                 width: 100%;
-            }
-
-            .products {
-                grid-template-columns: repeat(2, 1fr);
             }
 
             .shop-top {
@@ -346,215 +371,193 @@ $products = $stmt->fetchAll();
         }
 
     </style>
-
 </head>
+
 <body>
 
-<nav class="navbar">
+    <nav class="navbar">
 
-    <div class="logo">
-        SNEAKERSHOP
-    </div>
+        <div class="logo">
+            SNEAKERSHOP
+        </div>
 
-    <div>
-        <a href="index.php">Home</a>
-        <a href="shop.php">Shop</a>
-        <a href="cart.php">Cart</a>
-        <a href="login.php">Login</a>
-        <a href="products.php">Products</a>
-        <a href="categories.php">Categories</a>
-        <a href="contact.php">Contact</a>
-    </div>
+        <div>
+            <a href="index.php">Home</a>
+            <a href="shop.php">Shop</a>
+            <a href="cart.php">Cart</a>
+            <a href="login.php">Login</a>
+            <a href="products.php">Products</a>
+            <a href="categories.php">Categories</a>
+            <a href="contact.php">Contact</a>
+        </div>
 
-</nav>
+    </nav>
 
-<section class="page-title">
+    <section class="page-title">
 
-    <h1>OUR SNEAKERS</h1>
+        <h1>OUR SNEAKERS</h1>
 
-    <p>Discover the latest sneakers and find your perfect style.</p>
+        <p>Discover the latest sneakers and find your perfect style.</p>
 
-</section>
+    </section>
 
-<div class="container">
+    <div class="container">
 
-    <aside class="sidebar">
+        <aside class="sidebar">
 
-        <h3>Filters</h3>
+            <h3>Filters</h3>
 
-        <form method="GET" action="shop.php">
+            <form method="GET" action="shop.php">
 
-            <div class="filter-group">
+                <div class="filter-group">
 
-                <h4>Categories</h4>
+                    <h4>Categories</h4>
 
-                <a href="shop.php">All Sneakers</a>
+                    <a href="shop.php">All Sneakers</a>
 
-                <?php foreach ($categories as $cat): ?>
+                    <?php foreach ($categories as $cat): ?>
 
-                    <a href="shop.php?category=<?= (int)$cat['id'] ?>">
-                        <?= e($cat['name']) ?>
-                    </a>
+                        <a href="shop.php?category=<?= (int)$cat['id'] ?>">
+                            <?= e($cat['name']) ?>
+                        </a>
 
-                <?php endforeach; ?>
+                    <?php endforeach; ?>
 
-            </div>
+                </div>
 
+                <div class="filter-group">
 
-            <div class="filter-group">
+                    <h4>Maximum Price (€)</h4>
 
-                <h4>Maximum Price (€)</h4>
+                    <input
+                        type="number"
+                        name="max_price"
+                        placeholder="Enter maximum price"
+                        min="0"
+                        step="0.01"
+                        value="<?= e($maxPrice) ?>"
+                    >
 
-                <input
-                    type="number"
-                    name="max_price"
-                    placeholder="Enter maximum price"
-                    min="0"
-                    step="0.01"
-                    value="<?= e($maxPrice) ?>"
-                >
+                </div>
 
-            </div>
-
-            <button type="submit" class="filter-btn">
-                Apply Filters
-            </button>
-
-        </form>
-
-    </aside>
-
-    <main class="shop-content">
-
-        <div class="shop-top">
-
-            <h2>All Sneakers</h2>
-
-            <form method="GET" action="shop.php" class="search-form">
-
-                <input
-                    type="text"
-                    name="search"
-                    placeholder="Search sneakers..."
-                    value="<?= e($search) ?>"
-                >
-
-                <button type="submit">Search</button>
+                <button type="submit" class="filter-btn">
+                    Apply Filters
+                </button>
 
             </form>
 
-        </div>
+        </aside>
 
+        <main class="shop-content">
 
-        <div class="products">
+            <div class="shop-top">
 
-            <?php if (count($products) > 0): ?>
+                <h2>All Sneakers</h2>
 
-                <?php foreach ($products as $product): ?>
+                <form method="GET" action="shop.php" class="search-form">
 
-                <div class="product-card">
+                    <input
+                        type="text"
+                        name="search"
+                        placeholder="Search sneakers..."
+                        value="<?= e($search) ?>"
+                    >
 
-                    <div class="product-image">
+                    <button type="submit">Search</button>
 
-                        <?php if (!empty($product['image'])): ?>
+                </form>
 
-                            <?php
-                                $image = $product['image'] ?? '';
-                                $image = str_replace('\\', '/', $image);
-                                $image = ltrim($image, '/');
-                                $imageURL = '/php1/SneakerShop/' . $image;
-                            ?>
-                            <?php
-                                $imagePath = __DIR__ . '/' . $product['image'];
-                                echo "<p>Path: " . htmlspecialchars($imagePath) . "</p>";
-                                echo "<p>Exists: " . (file_exists($imagePath) ? 'YES' : 'NO') . "</p>";
-                            ?>
+            </div>
 
-                            <img
-                                src="<?php echo htmlspecialchars($imageURL); ?>"
-                                alt="<?php echo htmlspecialchars($product['name']); ?>"
-                                style="width:100%; height:220px; object-fit:contain;"
-                                onerror="this.src='https://placehold.co/400x300?text=Image+Not+Found';"
-                            >
-                            <?php else: ?>
-                                <img
-                                src="https://placehold.co/400x300?text=Sneaker"
-                                alt="No product image"
-                            ?>
-                            <?php endif; ?>
-                    </div>
-                </div>
-                                    
+            <div class="products">
 
-                        <div class="product-info">
+                <?php if (count($products) > 0): ?>
 
-                            <span class="brand">
-                                <?= e($product['brand']) ?>
-                            </span>
+                    <?php foreach ($products as $product): ?>
 
-                            <h3>
-                                <?= e($product['name']) ?>
-                            </h3>
+                        <div class="product-card">
 
-                            <p class="category">
-                                <?= e($product['category_name'] ?? 'Uncategorized') ?>
-                            </p>
+                            <div class="product-image">
 
+                                <?php if (!empty($product['image'])): ?>
 
-                            <div class="price">
+                                    <img
+                                        src="/php/SneakerShop/<?= htmlspecialchars($product['image']) ?>"
+                                        alt="<?= htmlspecialchars($product['name']) ?>"
+                                    >
 
-                                €<?= number_format(
-                                    (float)($product['sale_price'] ?? $product['price']),
-                                    2
-                                ) ?>
+                                <?php else: ?>
 
-                                <?php if ($product['sale_price'] !== null): ?>
-
-                                    <span class="old-price">
-                                        €<?= number_format((float)$product['price'], 2) ?>
-                                    </span>
+                                    <img
+                                        src="https://placehold.co/400x300?text=Sneaker"
+                                        alt="No image available"
+                                    >
 
                                 <?php endif; ?>
 
                             </div>
 
+                            <div class="product-info">
 
-                            <a
-                                href="product.php?id=<?= (int)$product['id'] ?>"
-                                class="view-btn"
-                            >
-                                View Product
-                            </a>
+                                <span class="brand">
+                                    <?= e($product['brand'] ?? '') ?>
+                                </span>
+
+                                <h3>
+                                    <?= e($product['name']) ?>
+                                </h3>
+
+                                <p class="category">
+                                    <?= e($product['category_name'] ?? 'Uncategorized') ?>
+                                </p>
+
+                                <div class="price">
+                                    €<?= number_format(
+                                        (float)($product['sale_price'] ?? $product['price']),
+                                        2
+                                    ) ?>
+                                </div>
+
+                                <a
+                                    href="product.php?id=<?= (int)$product['id'] ?>"
+                                    class="view-btn"
+                                >
+                                    View Product
+                                </a>
+
+                            </div>
 
                         </div>
 
+                    <?php endforeach; ?>
+
+                <?php else: ?>
+
+                    <div class="no-products">
+
+                        <h2>No sneakers found!</h2>
+
+                        <p>Try searching for another product.</p>
+
                     </div>
 
-                <?php endforeach; ?>
+                <?php endif; ?>
 
-            <?php else: ?>
+            </div>
 
-                <div class="no-products">
+        </main>
 
-                    <h2>No sneakers found!</h2>
+    </div>
 
-                    <p>Try searching for another product.</p>
+    <footer>
 
-                </div>
+        <h3>SNEAKERSHOP</h3>
 
-            <?php endif; ?>
-        </div>
-    </main>
-</div>
+        <p>Find your style. Step into comfort.</p>
 
-<footer>
+        <p>&copy; <?= date('Y') ?> SneakerShop. All rights reserved.</p>
 
-    <h3>SNEAKERSHOP</h3>
+    </footer>
 
-    <p>Find your style. Step into comfort.</p>
-
-    <p>&copy; <?= date('Y') ?> SneakerShop. All rights reserved.</p>
-
-</footer>
 </body>
 </html>
