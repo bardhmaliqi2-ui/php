@@ -1,7 +1,9 @@
 <?php
-session_start();
+require_once 'config.php';
 
-include_once __DIR__ . '/config.php';
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 
 if (!isset($_SESSION['user_id'])) {
     header("Location: login.php");
@@ -10,19 +12,18 @@ if (!isset($_SESSION['user_id'])) {
 
 $user_id = $_SESSION['user_id'];
 
-$stmt = $conn->prepare("SELECT * FROM users WHERE id = ?");
-$stmt->bind_param("i", $user_id);
-$stmt->execute();
+$stmt = $conn->prepare("SELECT * FROM users WHERE id = ? LIMIT 1");
+$stmt->execute([$user_id]);
 
-$result = $stmt->get_result();
-$user = $result->fetch_assoc();
+$user = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$user) {
     die("User not found.");
 }
 
-include 'header.php';
 ?>
+
+<?php include 'header.php'; ?>
 
 <style>
 .account-container {
@@ -74,8 +75,12 @@ include 'header.php';
     border-radius: 5px;
 }
 
+.account-buttons a:hover {
+    opacity: 0.85;
+}
+
 .account-buttons a.logout {
-    background: #ff4d4d;
+    background: #e63946;
 }
 </style>
 
@@ -85,20 +90,20 @@ include 'header.php';
 
     <div class="account-info">
         <strong>User ID</strong>
-        <span><?php echo htmlspecialchars($user['id']); ?></span>
+        <span><?= htmlspecialchars((string)$user['id']) ?></span>
     </div>
 
     <div class="account-info">
         <strong>Name</strong>
         <span>
-            <?php echo htmlspecialchars($user['name'] ?? 'Not available'); ?>
+            <?= htmlspecialchars($user['name'] ?? 'Not available') ?>
         </span>
     </div>
 
     <div class="account-info">
         <strong>Email</strong>
         <span>
-            <?php echo htmlspecialchars($user['email'] ?? 'Not available'); ?>
+            <?= htmlspecialchars($user['email'] ?? 'Not available') ?>
         </span>
     </div>
 
@@ -108,4 +113,5 @@ include 'header.php';
     </div>
 
 </div>
+
 <?php include 'footer.php'; ?>

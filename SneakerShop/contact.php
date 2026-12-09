@@ -1,14 +1,15 @@
 <?php
-include_once 'config.php';
+require_once 'config.php';
 
 $message = "";
+$messageType = "";
 
-if (isset($_POST['send_message'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_message'])) {
 
-    $name = trim($_POST['name']);
-    $email = trim($_POST['email']);
-    $subject = trim($_POST['subject']);
-    $message_text = trim($_POST['message']);
+    $name = trim($_POST['name'] ?? '');
+    $email = trim($_POST['email'] ?? '');
+    $subject = trim($_POST['subject'] ?? '');
+    $message_text = trim($_POST['message'] ?? '');
 
     if (
         $name !== "" &&
@@ -16,32 +17,30 @@ if (isset($_POST['send_message'])) {
         $subject !== "" &&
         $message_text !== ""
     ) {
+        try {
+            $sql = "INSERT INTO messages (name, email, subject, message)
+                    VALUES (?, ?, ?, ?)";
 
-        $sql = "INSERT INTO messages
-                (name, email, subject, message)
-                VALUES (?, ?, ?, ?)";
+            $stmt = $conn->prepare($sql);
 
-        $stmt = mysqli_prepare($conn, $sql);
+            $stmt->execute([
+                $name,
+                $email,
+                $subject,
+                $message_text
+            ]);
 
-        mysqli_stmt_bind_param(
-            $stmt,
-            "ssss",
-            $name,
-            $email,
-            $subject,
-            $message_text
-        );
-
-        if (mysqli_stmt_execute($stmt)) {
             $message = "Your message was sent successfully!";
-        } else {
-            $message = "Something went wrong. Please try again.";
-        }
+            $messageType = "success";
 
-        mysqli_stmt_close($stmt);
+        } catch (PDOException $e) {
+            $message = "Something went wrong. Please try again.";
+            $messageType = "error";
+        }
 
     } else {
         $message = "Please fill in all fields correctly.";
+        $messageType = "error";
     }
 }
 ?>
@@ -74,7 +73,7 @@ if (isset($_POST['send_message'])) {
 
         h2 {
             text-align: center;
-            color: #346beb;
+            color: #e63946;
         }
 
         p {
@@ -100,7 +99,7 @@ if (isset($_POST['send_message'])) {
         button {
             width: 100%;
             padding: 13px;
-            background: #346beb;
+            background: #e63946;
             color: white;
             border: none;
             border-radius: 5px;
@@ -109,20 +108,27 @@ if (isset($_POST['send_message'])) {
         }
 
         button:hover {
-            background: #2454c5;
+            background: #c92f3b;
         }
 
         .message {
             text-align: center;
-            color: green;
             margin: 15px 0;
+        }
+
+        .success {
+            color: green;
+        }
+
+        .error {
+            color: red;
         }
     </style>
 </head>
 
 <body>
 
-<?php include __DIR__ . '/header.php'; ?>
+<?php include 'header.php'; ?>
 
 <div class="contact-container">
 
@@ -130,9 +136,11 @@ if (isset($_POST['send_message'])) {
 
     <p>Have a question? Send us a message!</p>
 
-    <div class="message">
-        <?php echo htmlspecialchars($message); ?>
-    </div>
+    <?php if ($message !== ""): ?>
+        <div class="message <?= htmlspecialchars($messageType) ?>">
+            <?= htmlspecialchars($message) ?>
+        </div>
+    <?php endif; ?>
 
     <form method="POST">
 

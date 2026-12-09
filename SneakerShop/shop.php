@@ -475,27 +475,23 @@ $products = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
                     <?php foreach ($products as $product): ?>
 
-                        <div class="product-card">
+                        <div class="product-image">
+    <?php if (!empty($product['image'])): ?>
 
-                            <div class="product-image">
+        <img
+            src="uploads/products/<?= e(basename($product['image'])) ?>"
+            alt="<?= e($product['name']) ?>"
+        >
 
-                                <?php if (!empty($product['image'])): ?>
+    <?php else: ?>
 
-                                    <img
-                                        src="/php/SneakerShop/<?= htmlspecialchars($product['image']) ?>"
-                                        alt="<?= htmlspecialchars($product['name']) ?>"
-                                    >
+        <img
+            src="https://placehold.co/500x500?text=Sneaker"
+            alt="No image"
+        >
 
-                                <?php else: ?>
-
-                                    <img
-                                        src="https://placehold.co/400x300?text=Sneaker"
-                                        alt="No image available"
-                                    >
-
-                                <?php endif; ?>
-
-                            </div>
+    <?php endif; ?>
+</div>
 
                             <div class="product-info">
 
