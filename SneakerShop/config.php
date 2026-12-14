@@ -1,7 +1,7 @@
 <?php
 $host="localhost";
 $user="root";
-$db="SneakerShop";
+$db="sneakershop";
 $pass="";
 
 try{

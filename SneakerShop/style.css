@@ -1,8 +1,3 @@
-
-/* ==============================
-   SNEAKERSHOP - MAIN CSS
-============================== */
-
 * {
     margin: 0;
     padding: 0;
@@ -24,11 +19,6 @@ body {
     color: var(--dark);
     line-height: 1.6;
 }
-
-/* ==============================
-   GENERAL
-============================== */
-
 .container {
     width: 90%;
     max-width: 1200px;

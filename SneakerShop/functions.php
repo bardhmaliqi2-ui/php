@@ -38,12 +38,16 @@ function getCategories() {
 function deleteCategory($id) {
     global $conn;
 
-    $sql = "DELETE FROM categories WHERE id = ?";
-    $stmt = mysqli_prepare($conn, $sql);
+    try {
+        $sql = "DELETE FROM categories WHERE id = ?";
+        $stmt = $conn->prepare($sql);
 
-    mysqli_stmt_bind_param($stmt, "i", $id);
+        return $stmt->execute([$id]);
 
-    return mysqli_stmt_execute($stmt);
+    } catch (PDOException $e) {
+        echo "Error deleting category: " . $e->getMessage();
+        return false;
+    }
 }
 function addProduct($name, $price, $category_id, $description) {
     global $conn;

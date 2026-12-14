@@ -103,112 +103,127 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST'
 
         } else {
 
-            try {
+            
+try {
 
-                $conn->beginTransaction();
+    $conn->beginTransaction();
 
-                foreach ($cartItems as $item) {
+    foreach ($cartItems as $item) {
 
-                    $stmt = $conn->prepare("
-                        SELECT quantity
-                        FROM product_sizes
-                        WHERE product_id = ?
-                        AND size = ?
-                        FOR UPDATE
-                    ");
+        $stmt = $conn->prepare("
+            SELECT quantity
+            FROM product_sizes
+            WHERE product_id = ?
+            AND size = ?
+            FOR UPDATE
+        ");
 
-                    $stmt->execute([
-                        $item['product_id'],
-                        $item['size']
-                    ]);
+        $stmt->execute([
+            $item['product_id'],
+            $item['size']
+        ]);
 
-                    $stock = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stock = $stmt->fetch(PDO::FETCH_ASSOC);
 
-                    if (
-                        !$stock ||
-                        (int)$item['quantity'] > (int)$stock['quantity']
-                    ) {
-                        throw new Exception(
-                            "Not enough stock for " . $item['name']
-                        );
-                    }
-                }
+        if (
+            !$stock ||
+            (int)$item['quantity'] > (int)$stock['quantity']
+        ) {
+            throw new Exception(
+                "Not enough stock for " . $item['name']
+            );
+        }
+    }
 
-                $columns = $conn->query(
-                    "SHOW COLUMNS FROM orders"
-                )->fetchAll(PDO::FETCH_COLUMN);
+    $columns = $conn->query(
+        "SHOW COLUMNS FROM orders"
+    )->fetchAll(PDO::FETCH_COLUMN);
 
-                $totalColumn = in_array('total_price', $columns)
-                    ? 'total_price'
-                    : (in_array('total', $columns) ? 'total' : null);
+    $totalColumn = in_array('total_price', $columns)
+        ? 'total_price'
+        : (in_array('total', $columns) ? 'total' : null);
 
-                if (!$totalColumn) {
-                    throw new Exception(
-                        "Orders table needs a total or total_price column."
-                    );
-                }
+    if (!$totalColumn) {
+        throw new Exception(
+            "Orders table needs a total or total_price column."
+        );
+    }
 
-                $orderData = [
-                    'customer_name' => $name,
-                    'email' => $email,
-                    'phone' => $phone,
-                    'address' => $address,
-                    $totalColumn => $total
-                ];
+    $orderData = [
+    'shipping_name' => $name,
+    'shipping_phone' => $phone,
+    'shipping_address' => $address,
+    'total_price' => $total,
+    'payment_method' => 'cash_on_delivery',
+    'payment_status' => 'pending',
+    'status' => 'pending'
+];
 
-                if (in_array('user_id', $columns)) {
-                    $orderData['user_id'] = $user_id;
-                }
+if (in_array('user_id', $columns)) {
+    $orderData['user_id'] = $user_id;
+}
 
-                if (in_array('status', $columns)) {
-                    $orderData['status'] = 'pending';
-                }
+if (in_array('order_number', $columns)) {
+    $orderData['order_number'] =
+        'ORD-' . strtoupper(bin2hex(random_bytes(8)));
+}
 
-                $orderData = array_filter(
-                    $orderData,
-                    function ($value, $key) use ($columns) {
-                        return in_array($key, $columns);
-                    },
-                    ARRAY_FILTER_USE_BOTH
-                );
+if (in_array('shipping_city', $columns) && isset($city)) {
+    $orderData['shipping_city'] = $city;
+}
 
-                $columnNames = array_keys($orderData);
+    $orderData = array_filter(
+        $orderData,
+        function ($value, $key) use ($columns) {
+            return in_array($key, $columns);
+        },
+        ARRAY_FILTER_USE_BOTH
+    );
 
-                $sql = "INSERT INTO orders (" .
-                    implode(', ', $columnNames) .
-                    ") VALUES (" .
-                    implode(', ', array_fill(0, count($columnNames), '?')) .
-                    ")";
+    $columnNames = array_keys($orderData);
 
-                $stmt = $conn->prepare($sql);
+    $quotedColumns = array_map(
+        function ($column) {
+            return "`$column`";
+        },
+        $columnNames
+    );
 
-                $stmt->execute(array_values($orderData));
+    $sql = "INSERT INTO orders (" .
+        implode(', ', $quotedColumns) .
+        ") VALUES (" .
+        implode(', ', array_fill(0, count($columnNames), '?')) .
+        ")";
 
-                $order_id = $conn->lastInsertId();
+    $stmt = $conn->prepare($sql);
+    $stmt->execute(array_values($orderData));
 
-                $stmt = $conn->prepare("
-                    DELETE FROM cart_items
-                    WHERE cart_id = ?
-                ");
+    $order_id = $conn->lastInsertId();
 
-                $stmt->execute([$cart_id]);
+    $stmt = $conn->prepare("
+        DELETE FROM cart_items
+        WHERE cart_id = ?
+    ");
 
-                $conn->commit();
+    $stmt->execute([$cart_id]);
 
-                $success = "Order placed successfully! Your Order ID is #" .
-                           $order_id;
+    $conn->commit();
 
-                $cartItems = [];
-                $total = 0;
+    $success = "Order placed successfully! Your Order ID is #" .
+               $order_id;
 
-            } catch (Exception $e) {
+    $cartItems = [];
+    $total = 0;
 
-                if ($conn->inTransaction()) {
-                    $conn->rollBack();
-                }
+} catch (Exception $e) {
 
-                $error = $e->getMessage();
-            }
+    if ($conn->inTransaction()) {
+        $conn->rollBack();
+    }
+
+    $error = $e->getMessage();
+}
+
         }
     }
 }

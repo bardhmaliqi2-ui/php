@@ -2,41 +2,44 @@
 require_once 'config.php';
 require_once 'functions.php';
 
-$stmt = $conn->query("SELECT COUNT(*) FROM products");
-$totalProducts = $stmt->fetchColumn();
+$totalProducts = $conn->query(
+    "SELECT COUNT(*) FROM products"
+)->fetchColumn();
 
-$stmt = $conn->query("SELECT COUNT(*) FROM categories");
-$totalCategories = $stmt->fetchColumn();
+$totalCategories = $conn->query(
+    "SELECT COUNT(*) FROM categories"
+)->fetchColumn();
 
-$stmt = $conn->query("SELECT COUNT(*) FROM users");
-$totalUsers = $stmt->fetchColumn();
+$totalUsers = $conn->query(
+    "SELECT COUNT(*) FROM users"
+)->fetchColumn();
 
-$stmt = $conn->query("SELECT COUNT(*) FROM orders");
-$totalOrders = $stmt->fetchColumn();
+$totalOrders = $conn->query(
+    "SELECT COUNT(*) FROM orders"
+)->fetchColumn();
 
-$stmt = $conn->query("
+$total_sales = $conn->query("
     SELECT COALESCE(SUM(total_price), 0)
     FROM orders
-    WHERE payment_status = 'paid'
-");
-$total_sales = $stmt->fetchColumn();
+")->fetchColumn();
 
 $stmt = $conn->query("
-    SELECT 
+    SELECT
         orders.*,
-        users.email AS customer_email
+        users.email AS customer_email,
+        users.name AS customer_name
     FROM orders
     LEFT JOIN users ON orders.user_id = users.id
-    ORDER BY orders.created_at DESC
+    ORDER BY orders.id DESC
     LIMIT 5
 ");
 
 $recent_orders = $stmt->fetchAll(PDO::FETCH_ASSOC);
 ?>
 
+
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -54,13 +57,9 @@ $recent_orders = $stmt->fetchAll(PDO::FETCH_ASSOC);
             padding: 30px 5%;
         }
 
-        h1 {
-            color: #222;
-        }
+        h1 { color: #222; }
 
-        .subtitle {
-            color: #777;
-        }
+        .subtitle { color: #777; }
 
         .stats {
             display: grid;
@@ -85,6 +84,10 @@ $recent_orders = $stmt->fetchAll(PDO::FETCH_ASSOC);
             color: #346beb;
             font-size: 30px;
             margin-bottom: 0;
+        }
+
+        .stat-card .sales {
+            color: #16a34a;
         }
 
         .links {
@@ -128,10 +131,6 @@ $recent_orders = $stmt->fetchAll(PDO::FETCH_ASSOC);
             background: #222;
             color: white;
         }
-
-        .sales {
-            color: #16a34a !important;
-        }
     </style>
 </head>
 
@@ -172,21 +171,19 @@ $recent_orders = $stmt->fetchAll(PDO::FETCH_ASSOC);
         <div class="stat-card">
             <h3>Total Sales</h3>
             <h2 class="sales">
-                €<?= number_format((float)$total_sales, 2) ?>
+                €<?= number_format($total_sales, 2) ?>
             </h2>
         </div>
 
     </div>
 
     <div class="links">
-
         <a href="addproducts.php">+ Add Product</a>
         <a href="addcategory.php">+ Add Category</a>
         <a href="products.php">View Products</a>
         <a href="categories.php">View Categories</a>
         <a href="shop.php">Visit Shop</a>
         <a href="contact.php">Contact Page</a>
-
     </div>
 
     <div class="table-container">
@@ -194,7 +191,6 @@ $recent_orders = $stmt->fetchAll(PDO::FETCH_ASSOC);
         <h2>Recent Orders</h2>
 
         <table>
-
             <tr>
                 <th>Order ID</th>
                 <th>Customer</th>
@@ -206,39 +202,39 @@ $recent_orders = $stmt->fetchAll(PDO::FETCH_ASSOC);
             <?php if (!empty($recent_orders)): ?>
 
                 <?php foreach ($recent_orders as $order): ?>
-
                     <tr>
+                        <td>#<?= (int)$order['id'] ?></td>
 
                         <td>
-                            #<?= (int)$order['id'] ?>
+    <?= htmlspecialchars(
+        $order['shipping_name'] ?? 'Unknown'
+    ) ?>
+</td>
+
+                        <td>
+                            <?= htmlspecialchars(
+                                $order['customer_email'] ?? 'N/A'
+                            ) ?>
                         </td>
 
                         <td>
-                            <?= htmlspecialchars($order['shipping_name'] ?? 'Unknown') ?>
+                            €<?= number_format(
+                                (float)$order['total_price'], 2
+                            ) ?>
                         </td>
 
                         <td>
-                            <?= htmlspecialchars($order['customer_email'] ?? 'N/A') ?>
+                            <?= htmlspecialchars(
+                                $order['created_at'] ?? ''
+                            ) ?>
                         </td>
-
-                        <td>
-                            €<?= number_format((float)$order['total_price'], 2) ?>
-                        </td>
-
-                        <td>
-                            <?= htmlspecialchars($order['created_at']) ?>
-                        </td>
-
                     </tr>
-
                 <?php endforeach; ?>
 
             <?php else: ?>
-
                 <tr>
                     <td colspan="5">No orders yet.</td>
                 </tr>
-
             <?php endif; ?>
 
         </table>
@@ -248,5 +244,6 @@ $recent_orders = $stmt->fetchAll(PDO::FETCH_ASSOC);
 </div>
 
 <?php include 'footer.php'; ?>
+
 </body>
 </html>
